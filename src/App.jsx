@@ -3,359 +3,459 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import { Toaster } from '@/components/ui/toaster';
 import { toast } from '@/components/ui/use-toast';
-import { Sparkles, Download, Share2, Heart, Wand2, Palette, Camera, Zap, Star, Wand as Magic, Brush } from 'lucide-react';
+import { ShoppingBag, MapPin, Search, Clock, Star, Minus, Plus, X, ChevronRight, CreditCard, Truck } from 'lucide-react';
+import { categories, restaurants } from '@/data/foodData';
 
 function App() {
-  const [prompt, setPrompt] = useState('');
-  const [isGenerating, setIsGenerating] = useState(false);
-  const [generatedImages, setGeneratedImages] = useState([]);
-  const [selectedStyle, setSelectedStyle] = useState('realistic');
-  const [selectedSize, setSelectedSize] = useState('1024x1024');
+  const [selectedCategory, setSelectedCategory] = useState('all');
+  const [selectedRestaurant, setSelectedRestaurant] = useState(null);
+  const [cart, setCart] = useState([]);
+  const [isCartOpen, setIsCartOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [orderPlaced, setOrderPlaced] = useState(false);
 
-  const styles = [
-    { id: 'realistic', name: 'Realistic', icon: Camera },
-    { id: 'artistic', name: 'Artistic', icon: Palette },
-    { id: 'anime', name: 'Anime', icon: Star },
-    { id: 'digital', name: 'Digital Art', icon: Brush },
-    { id: 'fantasy', name: 'Fantasy', icon: Magic },
-    { id: 'cyberpunk', name: 'Cyberpunk', icon: Zap }
-  ];
+  const filteredRestaurants = restaurants.filter(restaurant => {
+    const matchesCategory = selectedCategory === 'all' || restaurant.category === selectedCategory;
+    const matchesSearch = restaurant.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                         restaurant.cuisine.toLowerCase().includes(searchQuery.toLowerCase());
+    return matchesCategory && matchesSearch;
+  });
 
-  const sizes = [
-    { id: '512x512', name: '512×512' },
-    { id: '1024x1024', name: '1024×1024' },
-    { id: '1024x768', name: '1024×768' },
-    { id: '768x1024', name: '768×1024' }
-  ];
-
-  const samplePrompts = [
-    "A majestic dragon soaring through clouds at sunset",
-    "Futuristic cityscape with neon lights and flying cars",
-    "Enchanted forest with glowing mushrooms and fairy lights",
-    "Steampunk robot in a Victorian laboratory",
-    "Underwater palace with coral gardens and mermaids",
-    "Space station orbiting a colorful nebula"
-  ];
-
-  const handleGenerate = async () => {
-    if (!prompt.trim()) {
-      toast({
-        title: "Prompt Required",
-        description: "Please enter a description for your image!",
-        variant: "destructive"
-      });
-      return;
-    }
-
-    setIsGenerating(true);
+  const addToCart = (item, restaurantName) => {
+    const existingItem = cart.find(cartItem => cartItem.id === item.id);
     
-    // Simulate AI image generation
-    setTimeout(() => {
-      const newImage = {
-        id: Date.now(),
-        prompt: prompt,
-        style: selectedStyle,
-        size: selectedSize,
-        url: `https://picsum.photos/${selectedSize.split('x')[0]}/${selectedSize.split('x')[1]}?random=${Date.now()}`,
-        likes: 0,
-        createdAt: new Date().toISOString()
-      };
-      
-      setGeneratedImages(prev => [newImage, ...prev]);
-      setIsGenerating(false);
-      
-      toast({
-        title: "Image Generated! 🎨",
-        description: "Your masterpiece is ready!"
-      });
-    }, 3000);
-  };
-
-  const handleLike = (imageId) => {
-    setGeneratedImages(prev => 
-      prev.map(img => 
-        img.id === imageId 
-          ? { ...img, likes: img.likes + 1 }
-          : img
-      )
-    );
-  };
-
-  const handleDownload = (imageUrl, prompt) => {
-    const link = document.createElement('a');
-    link.href = imageUrl;
-    link.download = `ai-generated-${prompt.slice(0, 20).replace(/\s+/g, '-')}.jpg`;
-    link.click();
+    if (existingItem) {
+      setCart(cart.map(cartItem =>
+        cartItem.id === item.id
+          ? { ...cartItem, quantity: cartItem.quantity + 1 }
+          : cartItem
+      ));
+    } else {
+      setCart([...cart, { ...item, quantity: 1, restaurantName }]);
+    }
     
     toast({
-      title: "Download Started! 📥",
-      description: "Your image is being downloaded."
+      title: "Added to cart! 🛒",
+      description: `${item.name} added successfully`,
     });
   };
 
-  const handleShare = (image) => {
-    if (navigator.share) {
-      navigator.share({
-        title: 'Check out this AI-generated image!',
-        text: `Created with prompt: "${image.prompt}"`,
-        url: image.url
-      });
-    } else {
-      navigator.clipboard.writeText(image.url);
-      toast({
-        title: "Link Copied! 🔗",
-        description: "Image URL copied to clipboard."
-      });
-    }
+  const updateQuantity = (itemId, change) => {
+    setCart(cart.map(item => {
+      if (item.id === itemId) {
+        const newQuantity = item.quantity + change;
+        return newQuantity > 0 ? { ...item, quantity: newQuantity } : item;
+      }
+      return item;
+    }).filter(item => item.quantity > 0));
+  };
+
+  const removeFromCart = (itemId) => {
+    setCart(cart.filter(item => item.id !== itemId));
+    toast({
+      title: "Item removed",
+      description: "Item removed from cart",
+    });
+  };
+
+  const cartTotal = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+  const cartItemCount = cart.reduce((sum, item) => sum + item.quantity, 0);
+
+  const handleCheckout = () => {
+    setOrderPlaced(true);
+    setCart([]);
+    setIsCartOpen(false);
+    
+    toast({
+      title: "Order placed! 🎉",
+      description: "Your delicious food is on the way!",
+    });
+
+    setTimeout(() => {
+      setOrderPlaced(false);
+    }, 5000);
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900">
-      {/* Animated Background Elements */}
-      <div className="fixed inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute top-1/4 left-1/4 w-64 h-64 bg-purple-500/20 rounded-full blur-3xl floating"></div>
-        <div className="absolute top-3/4 right-1/4 w-96 h-96 bg-blue-500/20 rounded-full blur-3xl floating" style={{animationDelay: '2s'}}></div>
-        <div className="absolute top-1/2 left-1/2 w-80 h-80 bg-pink-500/20 rounded-full blur-3xl floating" style={{animationDelay: '4s'}}></div>
-      </div>
-
-      <div className="relative z-10">
-        {/* Header */}
-        <header className="container mx-auto px-4 py-8">
-          <motion.div 
-            initial={{ opacity: 0, y: -20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="text-center"
-          >
-            <div className="flex items-center justify-center gap-3 mb-4">
-              <div className="p-3 rounded-full bg-gradient-to-r from-purple-500 to-pink-500 neon-glow">
-                <Sparkles className="w-8 h-8 text-white" />
+    <div className="min-h-screen bg-gradient-to-br from-orange-50 via-white to-red-50">
+      {/* Header */}
+      <header className="sticky top-0 z-40 bg-white/80 backdrop-blur-lg border-b border-gray-200">
+        <div className="container mx-auto px-4 py-4">
+          <div className="flex items-center justify-between">
+            <motion.div 
+              initial={{ opacity: 0, x: -20 }}
+              animate={{ opacity: 1, x: 0 }}
+              className="flex items-center gap-3"
+            >
+              <div className="w-12 h-12 rounded-full bg-gradient-to-r from-orange-500 to-red-500 flex items-center justify-center shadow-lg">
+                <span className="text-2xl">🍔</span>
               </div>
-              <h1 className="text-5xl font-bold gradient-text">
-                AI Image Creator
-              </h1>
-            </div>
-            <p className="text-xl text-gray-300 max-w-2xl mx-auto">
-              Transform your imagination into stunning visuals with the power of artificial intelligence
-            </p>
-          </motion.div>
-        </header>
-
-        {/* Main Content */}
-        <main className="container mx-auto px-4 pb-12">
-          {/* Generation Panel */}
-          <motion.div 
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.2 }}
-            className="max-w-4xl mx-auto mb-12"
-          >
-            <div className="glass-effect rounded-2xl p-8 border border-white/20">
-              <h2 className="text-2xl font-bold text-white mb-6 flex items-center gap-2">
-                <Wand2 className="w-6 h-6 text-purple-400" />
-                Create Your Masterpiece
-              </h2>
-              
-              {/* Prompt Input */}
-              <div className="mb-6">
-                <label className="block text-sm font-medium text-gray-300 mb-2">
-                  Describe your vision
-                </label>
-                <textarea
-                  value={prompt}
-                  onChange={(e) => setPrompt(e.target.value)}
-                  placeholder="A magical forest with glowing trees and mystical creatures..."
-                  className="w-full h-32 px-4 py-3 bg-slate-800/50 border border-gray-600 rounded-lg text-white placeholder-gray-400 focus:ring-2 focus:ring-purple-500 focus:border-transparent resize-none"
-                />
-              </div>
-
-              {/* Sample Prompts */}
-              <div className="mb-6">
-                <p className="text-sm text-gray-400 mb-3">Try these prompts:</p>
-                <div className="flex flex-wrap gap-2">
-                  {samplePrompts.map((samplePrompt, index) => (
-                    <button
-                      key={index}
-                      onClick={() => setPrompt(samplePrompt)}
-                      className="px-3 py-1 text-xs bg-slate-700/50 hover:bg-slate-600/50 text-gray-300 rounded-full transition-colors"
-                    >
-                      {samplePrompt}
-                    </button>
-                  ))}
+              <div>
+                <h1 className="text-2xl font-bold bg-gradient-to-r from-orange-600 to-red-600 bg-clip-text text-transparent">
+                  FoodExpress
+                </h1>
+                <div className="flex items-center gap-1 text-sm text-gray-600">
+                  <MapPin className="w-3 h-3" />
+                  <span>New York, NY</span>
                 </div>
               </div>
+            </motion.div>
 
-              {/* Style Selection */}
-              <div className="mb-6">
-                <label className="block text-sm font-medium text-gray-300 mb-3">
-                  Art Style
-                </label>
-                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-                  {styles.map((style) => {
-                    const IconComponent = style.icon;
-                    return (
-                      <button
-                        key={style.id}
-                        onClick={() => setSelectedStyle(style.id)}
-                        className={`p-3 rounded-lg border transition-all ${
-                          selectedStyle === style.id
-                            ? 'border-purple-500 bg-purple-500/20 text-purple-300'
-                            : 'border-gray-600 bg-slate-800/30 text-gray-400 hover:border-gray-500'
-                        }`}
-                      >
-                        <IconComponent className="w-5 h-5 mx-auto mb-1" />
-                        <span className="text-xs">{style.name}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+            <Button
+              onClick={() => setIsCartOpen(true)}
+              className="relative bg-gradient-to-r from-orange-500 to-red-500 hover:from-orange-600 hover:to-red-600"
+            >
+              <ShoppingBag className="w-5 h-5 mr-2" />
+              Cart
+              {cartItemCount > 0 && (
+                <motion.span
+                  initial={{ scale: 0 }}
+                  animate={{ scale: 1 }}
+                  className="absolute -top-2 -right-2 w-6 h-6 bg-red-600 text-white rounded-full text-xs flex items-center justify-center font-bold"
+                >
+                  {cartItemCount}
+                </motion.span>
+              )}
+            </Button>
+          </div>
+        </div>
+      </header>
 
-              {/* Size Selection */}
-              <div className="mb-6">
-                <label className="block text-sm font-medium text-gray-300 mb-3">
-                  Image Size
-                </label>
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                  {sizes.map((size) => (
-                    <button
-                      key={size.id}
-                      onClick={() => setSelectedSize(size.id)}
-                      className={`p-3 rounded-lg border transition-all ${
-                        selectedSize === size.id
-                          ? 'border-purple-500 bg-purple-500/20 text-purple-300'
-                          : 'border-gray-600 bg-slate-800/30 text-gray-400 hover:border-gray-500'
-                      }`}
-                    >
-                      {size.name}
-                    </button>
-                  ))}
-                </div>
-              </div>
+      {/* Hero Section */}
+      <section className="container mx-auto px-4 py-12">
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="text-center mb-8"
+        >
+          <h2 className="text-5xl font-bold text-gray-900 mb-4">
+            Delicious food, delivered to you
+          </h2>
+          <p className="text-xl text-gray-600 mb-8">
+            Order from the best local restaurants with easy on-demand delivery
+          </p>
 
-              {/* Generate Button */}
-              <Button
-                onClick={handleGenerate}
-                disabled={isGenerating}
-                className="w-full h-14 text-lg font-semibold bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 border-0 pulse-glow"
+          {/* Search Bar */}
+          <div className="max-w-2xl mx-auto relative">
+            <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
+            <input
+              type="text"
+              placeholder="Search for restaurants or cuisines..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-12 pr-4 py-4 rounded-full border-2 border-gray-200 focus:border-orange-500 focus:outline-none text-lg shadow-lg"
+            />
+          </div>
+        </motion.div>
+
+        {/* Categories */}
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.1 }}
+          className="flex gap-3 overflow-x-auto pb-4 mb-8 scrollbar-hide"
+        >
+          {categories.map((category) => (
+            <button
+              key={category.id}
+              onClick={() => setSelectedCategory(category.id)}
+              className={`flex items-center gap-2 px-6 py-3 rounded-full whitespace-nowrap transition-all ${
+                selectedCategory === category.id
+                  ? 'bg-gradient-to-r from-orange-500 to-red-500 text-white shadow-lg scale-105'
+                  : 'bg-white text-gray-700 hover:bg-gray-50 border border-gray-200'
+              }`}
+            >
+              <span className="text-xl">{category.emoji}</span>
+              <span className="font-medium">{category.name}</span>
+            </button>
+          ))}
+        </motion.div>
+
+        {/* Restaurants Grid */}
+        {!selectedRestaurant ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {filteredRestaurants.map((restaurant, index) => (
+              <motion.div
+                key={restaurant.id}
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: index * 0.1 }}
+                onClick={() => setSelectedRestaurant(restaurant)}
+                className="bg-white rounded-2xl overflow-hidden shadow-lg hover:shadow-2xl transition-all cursor-pointer group"
               >
-                {isGenerating ? (
-                  <motion.div 
-                    animate={{ rotate: 360 }}
-                    transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
-                    className="flex items-center gap-2"
+                <div className="relative h-48 overflow-hidden">
+                  <img
+                    src={restaurant.image}
+                    alt={restaurant.name}
+                    className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
+                  />
+                  {restaurant.popular && (
+                    <div className="absolute top-4 right-4 bg-orange-500 text-white px-3 py-1 rounded-full text-sm font-semibold">
+                      Popular
+                    </div>
+                  )}
+                </div>
+                
+                <div className="p-5">
+                  <h3 className="text-xl font-bold text-gray-900 mb-2">{restaurant.name}</h3>
+                  <p className="text-gray-600 text-sm mb-3">{restaurant.cuisine}</p>
+                  
+                  <div className="flex items-center justify-between text-sm">
+                    <div className="flex items-center gap-1">
+                      <Star className="w-4 h-4 fill-yellow-400 text-yellow-400" />
+                      <span className="font-semibold">{restaurant.rating}</span>
+                    </div>
+                    <div className="flex items-center gap-1 text-gray-600">
+                      <Clock className="w-4 h-4" />
+                      <span>{restaurant.deliveryTime} min</span>
+                    </div>
+                    <div className="text-gray-600">
+                      ${restaurant.deliveryFee} delivery
+                    </div>
+                  </div>
+                </div>
+              </motion.div>
+            ))}
+          </div>
+        ) : (
+          /* Restaurant Menu View */
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+          >
+            <Button
+              onClick={() => setSelectedRestaurant(null)}
+              variant="outline"
+              className="mb-6"
+            >
+              ← Back to restaurants
+            </Button>
+
+            <div className="bg-white rounded-2xl overflow-hidden shadow-xl mb-8">
+              <div className="relative h-64">
+                <img
+                  src={selectedRestaurant.image}
+                  alt={selectedRestaurant.name}
+                  className="w-full h-full object-cover"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
+                <div className="absolute bottom-6 left-6 text-white">
+                  <h2 className="text-4xl font-bold mb-2">{selectedRestaurant.name}</h2>
+                  <p className="text-lg">{selectedRestaurant.cuisine}</p>
+                  <div className="flex items-center gap-4 mt-3">
+                    <div className="flex items-center gap-1">
+                      <Star className="w-5 h-5 fill-yellow-400 text-yellow-400" />
+                      <span className="font-semibold">{selectedRestaurant.rating}</span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <Clock className="w-5 h-5" />
+                      <span>{selectedRestaurant.deliveryTime} min</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <h3 className="text-2xl font-bold text-gray-900 mb-6">Menu</h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {selectedRestaurant.menu.map((item, index) => (
+                <motion.div
+                  key={item.id}
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: index * 0.1 }}
+                  className="bg-white rounded-xl overflow-hidden shadow-md hover:shadow-xl transition-all"
+                >
+                  <div className="flex gap-4 p-4">
+                    <img
+                      src={item.image}
+                      alt={item.name}
+                      className="w-24 h-24 rounded-lg object-cover"
+                    />
+                    <div className="flex-1">
+                      <h4 className="font-bold text-gray-900 mb-1">{item.name}</h4>
+                      <p className="text-sm text-gray-600 mb-2 line-clamp-2">{item.description}</p>
+                      <div className="flex items-center justify-between">
+                        <span className="text-lg font-bold text-orange-600">${item.price}</span>
+                        <Button
+                          onClick={() => addToCart(item, selectedRestaurant.name)}
+                          size="sm"
+                          className="bg-gradient-to-r from-orange-500 to-red-500 hover:from-orange-600 hover:to-red-600"
+                        >
+                          <Plus className="w-4 h-4 mr-1" />
+                          Add
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                </motion.div>
+              ))}
+            </div>
+          </motion.div>
+        )}
+      </section>
+
+      {/* Cart Sidebar */}
+      <AnimatePresence>
+        {isCartOpen && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setIsCartOpen(false)}
+              className="fixed inset-0 bg-black/50 z-50"
+            />
+            <motion.div
+              initial={{ x: '100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '100%' }}
+              transition={{ type: 'spring', damping: 25 }}
+              className="fixed right-0 top-0 h-full w-full max-w-md bg-white shadow-2xl z-50 flex flex-col"
+            >
+              <div className="p-6 border-b border-gray-200">
+                <div className="flex items-center justify-between mb-2">
+                  <h3 className="text-2xl font-bold text-gray-900">Your Cart</h3>
+                  <button
+                    onClick={() => setIsCartOpen(false)}
+                    className="p-2 hover:bg-gray-100 rounded-full transition-colors"
                   >
-                    <Sparkles className="w-5 h-5" />
-                    Generating Magic...
-                  </motion.div>
+                    <X className="w-6 h-6" />
+                  </button>
+                </div>
+                <p className="text-gray-600">{cartItemCount} items</p>
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-6">
+                {cart.length === 0 ? (
+                  <div className="text-center py-12">
+                    <ShoppingBag className="w-16 h-16 text-gray-300 mx-auto mb-4" />
+                    <p className="text-gray-500 text-lg">Your cart is empty</p>
+                    <p className="text-gray-400 text-sm mt-2">Add some delicious items to get started!</p>
+                  </div>
                 ) : (
-                  <div className="flex items-center gap-2">
-                    <Wand2 className="w-5 h-5" />
-                    Generate Image
+                  <div className="space-y-4">
+                    {cart.map((item) => (
+                      <motion.div
+                        key={item.id}
+                        layout
+                        initial={{ opacity: 0, y: 20 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -20 }}
+                        className="bg-gray-50 rounded-lg p-4"
+                      >
+                        <div className="flex gap-3 mb-3">
+                          <img
+                            src={item.image}
+                            alt={item.name}
+                            className="w-16 h-16 rounded-lg object-cover"
+                          />
+                          <div className="flex-1">
+                            <h4 className="font-semibold text-gray-900">{item.name}</h4>
+                            <p className="text-sm text-gray-500">{item.restaurantName}</p>
+                            <p className="text-orange-600 font-bold mt-1">${item.price}</p>
+                          </div>
+                          <button
+                            onClick={() => removeFromCart(item.id)}
+                            className="text-gray-400 hover:text-red-500 transition-colors"
+                          >
+                            <X className="w-5 h-5" />
+                          </button>
+                        </div>
+                        
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-3 bg-white rounded-lg p-1">
+                            <button
+                              onClick={() => updateQuantity(item.id, -1)}
+                              className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-gray-100 transition-colors"
+                            >
+                              <Minus className="w-4 h-4" />
+                            </button>
+                            <span className="font-semibold w-8 text-center">{item.quantity}</span>
+                            <button
+                              onClick={() => updateQuantity(item.id, 1)}
+                              className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-gray-100 transition-colors"
+                            >
+                              <Plus className="w-4 h-4" />
+                            </button>
+                          </div>
+                          <span className="font-bold text-gray-900">
+                            ${(item.price * item.quantity).toFixed(2)}
+                          </span>
+                        </div>
+                      </motion.div>
+                    ))}
                   </div>
                 )}
+              </div>
+
+              {cart.length > 0 && (
+                <div className="border-t border-gray-200 p-6 bg-gray-50">
+                  <div className="space-y-3 mb-4">
+                    <div className="flex justify-between text-gray-600">
+                      <span>Subtotal</span>
+                      <span>${cartTotal.toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between text-gray-600">
+                      <span>Delivery Fee</span>
+                      <span>$2.99</span>
+                    </div>
+                    <div className="flex justify-between text-xl font-bold text-gray-900 pt-3 border-t border-gray-300">
+                      <span>Total</span>
+                      <span>${(cartTotal + 2.99).toFixed(2)}</span>
+                    </div>
+                  </div>
+                  
+                  <Button
+                    onClick={handleCheckout}
+                    className="w-full h-14 text-lg font-semibold bg-gradient-to-r from-orange-500 to-red-500 hover:from-orange-600 hover:to-red-600"
+                  >
+                    <CreditCard className="w-5 h-5 mr-2" />
+                    Checkout
+                  </Button>
+                </div>
+              )}
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+
+      {/* Order Confirmation */}
+      <AnimatePresence>
+        {orderPlaced && (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.8 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.8 }}
+            className="fixed inset-0 flex items-center justify-center z-50 p-4"
+          >
+            <div className="bg-white rounded-2xl shadow-2xl p-8 max-w-md w-full text-center">
+              <motion.div
+                initial={{ scale: 0 }}
+                animate={{ scale: 1 }}
+                transition={{ delay: 0.2, type: 'spring' }}
+                className="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6"
+              >
+                <Truck className="w-10 h-10 text-green-600" />
+              </motion.div>
+              <h3 className="text-3xl font-bold text-gray-900 mb-2">Order Confirmed!</h3>
+              <p className="text-gray-600 mb-6">
+                Your delicious food is being prepared and will be delivered soon!
+              </p>
+              <div className="bg-orange-50 rounded-lg p-4 mb-6">
+                <p className="text-sm text-gray-600 mb-1">Estimated delivery</p>
+                <p className="text-2xl font-bold text-orange-600">25-35 minutes</p>
+              </div>
+              <Button
+                onClick={() => setOrderPlaced(false)}
+                className="w-full bg-gradient-to-r from-orange-500 to-red-500 hover:from-orange-600 hover:to-red-600"
+              >
+                Track Order
               </Button>
             </div>
           </motion.div>
-
-          {/* Generated Images Gallery */}
-          {generatedImages.length > 0 && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 0.4 }}
-              className="max-w-6xl mx-auto"
-            >
-              <h2 className="text-3xl font-bold text-white mb-8 text-center">
-                Your Creations ✨
-              </h2>
-              
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                <AnimatePresence>
-                  {generatedImages.map((image, index) => (
-                    <motion.div
-                      key={image.id}
-                      initial={{ opacity: 0, scale: 0.8 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      exit={{ opacity: 0, scale: 0.8 }}
-                      transition={{ delay: index * 0.1 }}
-                      className="glass-effect rounded-xl overflow-hidden border border-white/20 hover:border-purple-500/50 transition-all group"
-                    >
-                      <div className="relative overflow-hidden">
-                        <img
-                          src={image.url}
-                          alt={image.prompt}
-                          className="w-full h-64 object-cover group-hover:scale-105 transition-transform duration-300"
-                        />
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity">
-                          <div className="absolute bottom-4 left-4 right-4">
-                            <div className="flex gap-2">
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                onClick={() => handleLike(image.id)}
-                                className="bg-white/20 hover:bg-white/30 border-0"
-                              >
-                                <Heart className="w-4 h-4 mr-1" />
-                                {image.likes}
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                onClick={() => handleDownload(image.url, image.prompt)}
-                                className="bg-white/20 hover:bg-white/30 border-0"
-                              >
-                                <Download className="w-4 h-4" />
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                onClick={() => handleShare(image)}
-                                className="bg-white/20 hover:bg-white/30 border-0"
-                              >
-                                <Share2 className="w-4 h-4" />
-                              </Button>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                      
-                      <div className="p-4">
-                        <p className="text-sm text-gray-300 mb-2 line-clamp-2">
-                          {image.prompt}
-                        </p>
-                        <div className="flex justify-between items-center text-xs text-gray-500">
-                          <span className="capitalize">{image.style}</span>
-                          <span>{image.size}</span>
-                        </div>
-                      </div>
-                    </motion.div>
-                  ))}
-                </AnimatePresence>
-              </div>
-            </motion.div>
-          )}
-
-          {/* Empty State */}
-          {generatedImages.length === 0 && !isGenerating && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 0.4 }}
-              className="text-center py-16"
-            >
-              <div className="w-24 h-24 mx-auto mb-6 rounded-full bg-gradient-to-r from-purple-500/20 to-pink-500/20 flex items-center justify-center">
-                <Palette className="w-12 h-12 text-purple-400" />
-              </div>
-              <h3 className="text-2xl font-bold text-white mb-2">
-                Ready to Create?
-              </h3>
-              <p className="text-gray-400 max-w-md mx-auto">
-                Enter a prompt above and watch as AI transforms your words into stunning visual art!
-              </p>
-            </motion.div>
-          )}
-        </main>
-      </div>
+        )}
+      </AnimatePresence>
 
       <Toaster />
     </div>
